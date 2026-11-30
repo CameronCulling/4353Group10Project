@@ -42,6 +42,7 @@ function renderNotifications(data) {
     const typeLabels = {
       joined: "Queue joined",
       "near-turn": "Approaching your turn",
+      "your-turn": "It's your turn!",
       left: "Left queue",
       served: "Service completed",
       canceled: "Queue canceled"
@@ -144,3 +145,10 @@ markAllButton.addEventListener("click", () => {
 });
 
 runAction(loadNotifications);
+
+// automatically refresh notifications
+setInterval(() => {
+  if (!busy && !document.hidden) {
+    runAction(loadNotifications);
+  }
+}, 5000);

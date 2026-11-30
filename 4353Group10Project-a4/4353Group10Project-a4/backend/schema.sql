@@ -93,3 +93,14 @@ CREATE TABLE IF NOT EXISTS History (
         REFERENCES UserCredentials(user_id)
         ON DELETE CASCADE
 );
+
+
+-- track smart alerts for each queue entry
+CREATE TABLE IF NOT EXISTS SmartNotification (
+    entry_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    PRIMARY KEY (entry_id, type),
+    FOREIGN KEY (entry_id)
+        REFERENCES QueueEntry(entry_id)
+        ON DELETE CASCADE
+);

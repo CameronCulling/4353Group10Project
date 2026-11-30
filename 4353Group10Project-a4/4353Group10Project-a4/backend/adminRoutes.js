@@ -317,6 +317,10 @@ function registerAdminRoutes(
                     service.name
                 );
 
+                // update smart notifications
+                activity.updateSmartNotifications(serviceId);
+
+
                 return res.json({
                     message: "Next person served successfully.",
                     served: servedEntry,
@@ -428,6 +432,9 @@ function registerAdminRoutes(
                     serviceId,
                     service.name
                 );
+
+                // update smart notifications
+                activity.updateSmartNotifications(serviceId);
 
                 return res.json({
                     message: "User removed from queue.",

@@ -1,6 +1,7 @@
  "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { getSmartAlert, getSmartMessage } = require("./smartNotifications");
 
 function createActivityLogic(db) {
     function createNotification(userId, type, message) {
@@ -12,6 +13,59 @@ function createActivityLogic(db) {
         `).run(notification.id, userId, type, message);
         return notification;
     }
+
+
+// update smart alerts for waiting customers
+function updateSmartNotifications(serviceId) {
+    const entries = db.prepare(`
+        SELECT
+            e.entry_id AS entryId,
+            e.user_id AS userId,
+            e.position,
+            s.service_name AS serviceName,
+            s.expected_duration AS duration
+        FROM QueueEntry e
+        JOIN Queue q ON q.queue_id = e.queue_id
+        JOIN Service s ON s.service_id = q.service_id
+        WHERE q.service_id = ?
+          AND e.status = 'waiting'
+        ORDER BY e.position ASC
+    `).all(serviceId);
+
+    db.exec("BEGIN IMMEDIATE");
+
+    try {
+        for (const entry of entries) {
+            const alert = getSmartAlert(
+                entry.position,
+                entry.duration
+            );
+
+            if (!alert) continue;
+
+            // prevent duplicate alerts for the same visit
+            const result = db.prepare(`
+                INSERT OR IGNORE INTO SmartNotification
+                    (entry_id, type)
+                VALUES (?, ?)
+            `).run(entry.entryId, alert.type);
+
+            if (result.changes === 0) continue;
+
+            createNotification(
+                entry.userId,
+                alert.type,
+                getSmartMessage(alert, entry.serviceName)
+            );
+        }
+
+        db.exec("COMMIT");
+    } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+    }
+}
+
 
     function recordJoin({ userId, serviceId, serviceName, position }) {
         const historyId = randomUUID();
@@ -29,14 +83,7 @@ function createActivityLogic(db) {
                 `You joined the ${serviceName} queue at position ${position}.`
             );
 
-            // Only users in positions one and two receive an approaching-turn alert.
-            if (position <= 2) {
-                createNotification(
-                    userId,
-                    "near-turn",
-                    `You are close to your turn in the ${serviceName} queue.`
-                );
-            }
+            
             db.exec("COMMIT");
             return historyId;
         } catch (error) {
@@ -112,7 +159,8 @@ function createActivityLogic(db) {
         recordJoin,
         recordLeave,
         recordServed,
-        recordCanceled
+        recordCanceled,
+        updateSmartNotifications
     };
 }
 

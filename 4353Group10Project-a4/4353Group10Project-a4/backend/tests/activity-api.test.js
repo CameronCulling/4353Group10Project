@@ -120,7 +120,7 @@ test("joining and leaving create and update API activity", () =>
 
     assert.deepEqual(
       notifications.data.notifications.map(item => item.type).sort(),
-      ["joined", "near-turn"]
+      ["joined", "your-turn"]
     );
 
     const before = await request("/api/history", "GET", token);
@@ -297,5 +297,86 @@ test("notification updates validate body types and ID length", () =>
     );
 
     assert.equal(unchanged.data.unreadCount, 2);
+  })
+);
+
+
+test("serving a customer triggers smart notifications", () =>
+  withServer(async ({ request, register }) => {
+    const first = await register(1);
+    const second = await register(2);
+
+    const login = await request(
+      "/api/auth/login",
+      "POST",
+      undefined,
+      {
+        email: "admin@queuesmart.local",
+        password: "Admin12345!"
+      }
+    );
+
+    assert.equal(login.status, 200);
+    const admin = login.data.token;
+
+    assert.equal(
+      (await request("/api/queues/dmv/join", "POST", first)).status,
+      201
+    );
+
+    assert.equal(
+      (await request("/api/queues/dmv/join", "POST", second)).status,
+      201
+    );
+
+    // second customer is not ready yet
+    const before = await request(
+      "/api/notifications", "GET", second
+    );
+
+    assert.equal(
+      before.data.notifications.filter(
+        item => item.type === "your-turn"
+      ).length,
+      0
+    );
+
+    // admin serves the first customer
+    const served = await request(
+      "/api/admin/queues/dmv/next", "DELETE", admin
+    );
+
+    assert.equal(served.status, 200);
+
+    // second customer receives their turn notification
+    const after = await request(
+      "/api/notifications", "GET", second
+    );
+
+    assert.equal(
+      after.data.notifications.filter(
+        item => item.type === "your-turn"
+      ).length,
+      1
+    );
+
+    // another customer joins without duplicating the alert
+    const third = await register(3);
+
+    assert.equal(
+      (await request("/api/queues/dmv/join", "POST", third)).status,
+      201
+    );
+
+    const updated = await request(
+      "/api/notifications", "GET", second
+    );
+
+    assert.equal(
+      updated.data.notifications.filter(
+        item => item.type === "your-turn"
+      ).length,
+      1
+    );
   })
 );

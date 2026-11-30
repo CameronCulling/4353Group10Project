@@ -49,6 +49,9 @@ function registerQueueRoutes(
                     position: entry.position
                 });
 
+                // check smart notification timing
+                activity.updateSmartNotifications(serviceId);
+
                 return res.status(201).json({
                     message: "Successfully joined the queue.",
                     serviceId,
@@ -137,6 +140,9 @@ function registerQueueRoutes(
                     serviceId,
                     service.name
                 );
+
+                // update smart notifications
+                activity.updateSmartNotifications(serviceId);
 
                 return res.json({
                     message: "Successfully left the queue.",
